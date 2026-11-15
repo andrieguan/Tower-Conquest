@@ -1,9 +1,9 @@
 # Bibliopolis Tower Conquest API
 
-Backend API for **[Bibliopolis Tower Conquest]**, a tournament game for the SorSU Bulan Campus library.
+Backend API for **Bibliopolis Tower Conquest**, a tournament game for the SorSU Bulan Campus library.
 CS 313 Software Engineering 1, A.Y. 2026-2027.
 
-- Developer: [Guan Andrie G.] (andrieguan), BSCS [3-2]
+- Developer: [Guan Andrie] (andrieguan), BSCS [3-2]
 - Group and game concept: [Team 10 Bibliopolis Tower Conquest]
 
 This is my own build of my group's game concept. Every commit in this repository was made by me, with Git, on my own computer or in my own Codespace.
@@ -20,8 +20,8 @@ This is my own build of my group's game concept. Every commit in this repository
 ## Setup
 
 ```
-git clone [repository-url]
-cd [folder-name]
+git clone https://github.com/andrieguan/Tower-Conquest.git
+cd Tower-Conquest
 npm install
 ```
 
@@ -51,20 +51,32 @@ npm run dev
 ## Endpoints (Hub Contract v1.2)
 
 Base URL: `http://localhost:3001/api/v1`
-
-| Method | Path | Purpose | Success |
+| Method | Path | Who may call it | Purpose |
 |---|---|---|---|
-| GET | /health | Is the API up and can it reach the database? | 200 (503 when the database is down) |
-| GET | /game-info | Slug, name, group, developer, description, player limits, version | 200 |
-| GET | /results | Finished games, every player, and the top 3. Needs the `X-Hub-Key` header. Optional `?since=` | 200 (401 without the key) |
+| GET | /health | Public | Check API and database status |
+| GET | /game-info | Public | Get game information |
+| GET | /results | Library Game Hub (requires `X-Hub-Key`) | Get finished game results |
+| GET | /game-settings | HOST | List game settings |
+| GET | /game-settings/:id | HOST | Get one game setting |
+| POST | /game-settings | HOST | Create a game setting |
+| PATCH | /game-settings/:id | HOST | Update a game setting |
+| DELETE | /game-settings/:id | HOST | Delete a game setting |
+| POST | /sessions | HOST | Create a game session |
+| GET | /sessions/:code | Authenticated user | Get a game session |
+| PATCH | /sessions/:code | HOST | Update a game session |
+| POST | /sessions/:code/players | Authenticated user | Join a game session |
 
 ## What "completed" means in my game
 
-[One or two sentences: when does a player count as having completed a game? For example: "A player completed the game when they answered every question, even if some answers were wrong or timed out."]
+[A player is considered to have completed the game when they successfully reach the final tower and finish all levels. Players who do not finish all levels are not considered to have completed the game."]
 
 ## Tables
 
-[List your tables, one line each, in the order of your migrations.]
+- `users` – Stores user account information.
+- `game_sessions` – Stores game session information.
+- `leaderboard` – Stores player scores and rankings.
+- `game_settings` – Stores the game's configuration settings.
+- `players` – Stores players who participate in game sessions.
 
 ## Database scripts
 
