@@ -1,20 +1,23 @@
-// Empties the database completely: every table, and the two lists that
-// remember which migrations and seeders have run. Used by "npm run db:reset".
-// It works while the API is running, and whatever rows the API has created.
+
 const { sequelize } = require('../src/models');
 const env = require('../src/config/env');
 
 async function main() {
+  // Prevent database wiping in production.
   if (env.nodeEnv === 'production') {
-    throw new Error('db:reset is for development only.');
+    throw new Error('db:reset is for development and testing only.');
   }
+
   await sequelize.query('DROP SCHEMA public CASCADE');
   await sequelize.query('CREATE SCHEMA public');
+
   console.log(`Database ${env.db.name} is empty.`);
+
   await sequelize.close();
 }
 
-main().catch((error) => {
+main().catch(async (error) => {
   console.error('DB WIPE FAILED:', error.message);
+  await sequelize.close();
   process.exit(1);
 });

@@ -1,13 +1,23 @@
-# dependencies - anyone can rebuild these with "npm install"
+
+# Dependencies
 node_modules/
 
-# secrets - never commit real passwords
+# Environment secrets
 .env
+.env.*
+!.env.example
 
-# editor and OS noise
+# Editor and operating system files
 .vscode/
 .DS_Store
 Thumbs.db
 
-# logs
+# Logs
 *.log
+
+# Test coverage
+coverage/
+
+# Uploaded cover images
+uploads/covers/*
+!uploads/covers/.gitkeep

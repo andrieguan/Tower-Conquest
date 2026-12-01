@@ -1,3 +1,4 @@
+
 // ONE Sequelize instance (one connection pool) for the whole API.
 // Every other file imports it from here - nobody opens a second one.
 const { Sequelize, DataTypes } = require('sequelize');
@@ -11,11 +12,13 @@ const sequelize = new Sequelize(
   dbConfig
 );
 
-// Week 11: load your models here, one line each, then add their associations.
-// Example:
-//   const User = require('./user')(sequelize, DataTypes);
-//   const Player = require('./player')(sequelize, DataTypes);
-//   User.hasMany(Player, { foreignKey: 'user_id' });
-//   Player.belongsTo(User, { foreignKey: 'user_id' });
+// Register the User model.
+const User = require('./user')(sequelize, DataTypes);
 
-module.exports = { sequelize, Sequelize, DataTypes };
+// Export the Sequelize instance and registered models.
+module.exports = {
+  sequelize,
+  Sequelize,
+  DataTypes,
+  User,
+};
