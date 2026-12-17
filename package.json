@@ -1,10 +1,11 @@
 {
   "name": "Tower-Conquest",
   "version": "1.0.0",
-  "description": "My build for Bibliopolis: Tower Conquest, a tactical multiplayer quiz game for (CS 313)",
+  "description": "Backend API for Bibliopolis Tower-Conquest, a tactical multiplayer quiz game (CS 313)",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
+    "start:render": "sequelize-cli db:migrate && node scripts/create-admin.js && node src/server.js",
     "dev": "node --watch src/server.js",
     "db:create": "sequelize-cli db:create",
     "db:migrate": "sequelize-cli db:migrate",
@@ -15,7 +16,12 @@
     "db:reset": "node scripts/db-wipe.js && sequelize-cli db:migrate && sequelize-cli db:seed:all",
     "db:check": "node scripts/db-check.js",
     "test": "jest --runInBand",
-    "check": "node scripts/ci-check.js"
+    "check": "node scripts/ci-check.js",
+    "test:coverage": "jest --runInBand --coverage",
+    "test:safe": "jest --config jest.week14.safe.config.cjs --runInBand",
+    "test:coverage:safe": "jest --config jest.week14.safe.config.cjs --runInBand --coverage",
+    "docs:dictionary": "node scripts/make-data-dictionary.js",
+    "docs:api": "node scripts/make-api-reference.js"
   },
   "jest": {
     "testEnvironment": "node",
@@ -25,6 +31,10 @@
     ],
     "testMatch": [
       "**/tests/**/*.test.js"
+    ],
+    "collectCoverageFrom": [
+      "src/**/*.js",
+      "!src/server.js"
     ]
   },
   "engines": {

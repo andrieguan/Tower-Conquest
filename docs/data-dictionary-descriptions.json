@@ -1,0 +1,121 @@
+{
+  "users": {
+    "description": "Registered player, host, and administrator accounts.",
+    "columns": {
+      "user_id": "Surrogate primary key for the account.",
+      "username": "Unique login-facing username; registration currently sets this to the school ID.",
+      "school_id": "School identifier used for login; nullable for legacy records.",
+      "full_name": "Name displayed to other users and used as the default player nickname.",
+      "email": "Account email address; optional in the database schema.",
+      "role": "Authorization role: PLAYER, HOST, or ADMIN; nullable for legacy records.",
+      "created_at": "Timestamp when the account row was created.",
+      "updated_at": "Timestamp when the account row was last updated.",
+      "password_hash": "bcrypt password hash; excluded from normal model queries and API responses."
+    }
+  },
+  "game_sessions": {
+    "description": "Game instances, their state, host, selected question set, and current timed question.",
+    "columns": {
+      "game_id": "Surrogate primary key for a game session.",
+      "session_code": "Unique six-digit code players use to join the session.",
+      "game_name": "Display name supplied by the host when creating the session.",
+      "status": "Session state; legacy database default is lowercase waiting, while gameplay creates WAITING, RUNNING, and CLOSED states.",
+      "started_at": "Time the host started the game; null before it starts.",
+      "ended_at": "Time the host closed the game; null until closure.",
+      "created_at": "Timestamp when the session row was created.",
+      "updated_at": "Timestamp when the session row was last updated.",
+      "host_id": "User who owns and controls the session; references users.user_id.",
+      "question_set_id": "Question set used by this session; references question_sets.question_set_id.",
+      "current_position": "One-based position of the current question; zero while waiting.",
+      "question_started_at": "Server timestamp used to measure answer time for the current question."
+    }
+  },
+  "leaderboard": {
+    "description": "Legacy standalone leaderboard table retained in the schema; current game rankings are calculated from players and answers.",
+    "columns": {
+      "leaderboard_id": "Surrogate primary key for a legacy leaderboard row.",
+      "player_name": "Player name stored by the legacy leaderboard design.",
+      "score": "Stored score; defaults to zero.",
+      "level_reached": "Legacy level value; defaults to one.",
+      "created_at": "Timestamp when the leaderboard row was created.",
+      "updated_at": "Timestamp when the leaderboard row was last updated."
+    }
+  },
+  "game_settings": {
+    "description": "Legacy global sound settings retained from the initial project schema.",
+    "columns": {
+      "setting_id": "Surrogate primary key for the settings row.",
+      "music_volume": "Music volume value; defaults to 80.",
+      "sfx_volume": "Sound-effects volume value; defaults to 100.",
+      "is_muted": "Whether sound is muted; defaults to false.",
+      "created_at": "Timestamp when the settings row was created.",
+      "updated_at": "Timestamp when the settings row was last updated."
+    }
+  },
+  "players": {
+    "description": "A user's seat, nickname, score, and completion state within a game.",
+    "columns": {
+      "player_id": "Surrogate primary key for a player seat.",
+      "game_id": "Session containing this seat; references game_sessions.game_id and cascades on session deletion.",
+      "user_id": "Account occupying this seat; references users.user_id and cascades on account deletion.",
+      "nickname": "Name shown on the game leaderboard.",
+      "score": "Server-maintained accumulated points; defaults to zero.",
+      "completed": "Whether the player answered every question in the session; defaults to false.",
+      "created_at": "Timestamp when the player joined the session.",
+      "updated_at": "Timestamp when the seat or score was last updated."
+    }
+  },
+  "questions": {
+    "description": "Question Bank entries and owned question-set questions; legacy JSON choices remain for compatibility.",
+    "columns": {
+      "question_id": "Surrogate primary key for a question.",
+      "question_text": "Prompt shown to a player.",
+      "choices": "Legacy JSONB array of choice strings, retained alongside normalized question_choices rows.",
+      "correct_answer_index": "Zero-based correct choice index in the legacy JSON choices array.",
+      "created_at": "Timestamp when the question row was created.",
+      "updated_at": "Timestamp when the question row was last updated.",
+      "question_set_id": "Owning set for managed questions; nullable for legacy preload questions; references question_sets.question_set_id.",
+      "position": "One-based order within a question set; nullable for legacy preload questions."
+    }
+  },
+  "question_sets": {
+    "description": "Question collections owned by users and used to configure game sessions.",
+    "columns": {
+      "question_set_id": "Surrogate primary key for a question set.",
+      "owner_id": "User who owns the set; references users.user_id and restricts owner deletion.",
+      "title": "Required question-set title, limited to 160 characters by the schema.",
+      "description": "Optional descriptive text for the set.",
+      "cover_image_path": "Optional relative public path for the validated PNG or JPEG cover.",
+      "created_at": "Timestamp when the set was created.",
+      "updated_at": "Timestamp when the set was last updated."
+    }
+  },
+  "question_choices": {
+    "description": "Normalized ordered answer choices for managed questions, including the server-only correct flag.",
+    "columns": {
+      "choice_id": "Surrogate primary key for a choice.",
+      "question_id": "Question that owns this choice; references questions.question_id and cascades on question deletion.",
+      "choice_text": "Text presented for this answer option.",
+      "position": "One-based choice order within the question.",
+      "is_correct": "Server-side correctness flag; a partial unique index permits at most one true row per question.",
+      "created_at": "Timestamp when the choice row was created.",
+      "updated_at": "Timestamp when the choice row was last updated."
+    }
+  },
+  "player_answers": {
+    "description": "One recorded response per player and question, with server-measured elapsed time and awarded points.",
+    "columns": {
+      "answer_id": "Surrogate primary key for an answer record.",
+      "game_id": "Game where the answer was submitted; references game_sessions.game_id and cascades on deletion.",
+      "player_id": "Player seat submitting the answer; references players.player_id and cascades on deletion.",
+      "question_id": "Question answered; references questions.question_id and cascades on deletion.",
+      "choice_id": "Selected choice; references question_choices.choice_id and restricts choice deletion.",
+      "elapsed_ms": "Elapsed milliseconds measured by the server from question_started_at.",
+      "is_correct": "Whether the selected choice matched the server-side correct choice.",
+      "points_awarded": "Server-calculated points for the answer; defaults to zero.",
+      "answered_at": "Server timestamp when the answer was accepted.",
+      "created_at": "Timestamp when the answer row was created.",
+      "updated_at": "Timestamp when the answer row was last updated."
+    }
+  }
+}

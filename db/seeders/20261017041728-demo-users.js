@@ -20,7 +20,7 @@ module.exports = {
         school_id: 'SCH002',
         full_name: 'Demo Player Two',
         email: 'demo2@example.com',
-        role: 'player',
+        role: 'host',
         created_at: now,
         updated_at: now
       },
@@ -35,15 +35,35 @@ module.exports = {
       }
     ];
 
-    // Insert demo users only if they don't already exist.
+    // Keep the demo account roles stable when this seeder is rerun. These
+    // accounts are local fixtures; a prior PLAYER registration must not leave
+    // the intended host account unable to create and control demo games.
     for (const user of demoUsers) {
-      const [existing] = await queryInterface.sequelize.query(
-        'SELECT user_id FROM users WHERE username = :username',
-        { replacements: { username: user.username } }
+      const [matches] = await queryInterface.sequelize.query(
+        'SELECT user_id, school_id, role FROM users WHERE username = :username OR school_id = :school_id',
+        { replacements: { username: user.username, school_id: user.school_id } }
       );
 
-      if (existing.length === 0) {
+      if (matches.length > 1) {
+        throw new Error(`Demo account identity is ambiguous for ${user.school_id}.`);
+      }
+
+      if (matches.length === 0) {
         await queryInterface.bulkInsert('users', [user], {});
+        continue;
+      }
+
+      const [existing] = matches;
+      if (existing.school_id !== user.school_id) {
+        throw new Error(`Demo username ${user.username} is already assigned to another school ID.`);
+      }
+
+      if (existing.role !== user.role) {
+        await queryInterface.bulkUpdate(
+          'users',
+          { role: user.role },
+          { user_id: existing.user_id }
+        );
       }
     }
 

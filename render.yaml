@@ -1,0 +1,33 @@
+
+services:
+  - type: web
+    name: tower-conquest-api
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm run start:render
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        # Enter the external Render PostgreSQL URL privately in the Dashboard.
+        sync: false
+      - key: DB_SSL
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: HUB_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: ADMIN_SCHOOL_ID
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+
+databases:
+  - name: tower-conquest-db
+    plan: free
+    databaseName: tower_conquest
+    user: tower_conquest_user

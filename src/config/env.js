@@ -1,16 +1,30 @@
 
-// Loads .env once and fails fast when a required key is missing.
+'use strict';
+
+// Loads .env once.
 require('dotenv').config({ quiet: true });
 
-const REQUIRED = [
-  'DB_HOST',
-  'DB_PORT',
-  'DB_NAME',
-  'DB_USER',
-  'DB_PASSWORD',
-  'HUB_API_KEY',
-  'JWT_SECRET',
-];
+const nodeEnv = process.env.NODE_ENV || 'development';
+
+// Use DATABASE_URL for deployment, but keep tests isolated locally.
+const databaseUrl =
+  nodeEnv !== 'test' ? process.env.DATABASE_URL : null;
+
+if (nodeEnv === 'production' && !databaseUrl) {
+  throw new Error('Missing required environment variable: DATABASE_URL for production.');
+}
+
+const REQUIRED = ['HUB_API_KEY', 'JWT_SECRET'];
+
+if (!databaseUrl) {
+  REQUIRED.push(
+    'DB_HOST',
+    'DB_PORT',
+    'DB_NAME',
+    'DB_USER',
+    'DB_PASSWORD'
+  );
+}
 
 const missing = REQUIRED.filter((key) => !process.env[key]);
 
@@ -21,12 +35,11 @@ if (missing.length > 0) {
   );
 }
 
-const nodeEnv = process.env.NODE_ENV || 'development';
-
-const databaseName =
-  nodeEnv === 'test' && !process.env.DB_NAME.endsWith('_test')
+const databaseName = process.env.DB_NAME
+  ? nodeEnv === 'test' && !process.env.DB_NAME.endsWith('_test')
     ? `${process.env.DB_NAME}_test`
-    : process.env.DB_NAME;
+    : process.env.DB_NAME
+  : undefined;
 
 module.exports = {
   nodeEnv,
@@ -35,6 +48,14 @@ module.exports = {
   jwtSecret: process.env.JWT_SECRET,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1h',
   bcryptRounds: Number(process.env.BCRYPT_ROUNDS) || 10,
+
+  corsOrigins: (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+
+  databaseUrl,
+  dbSsl: process.env.DB_SSL === 'true',
 
   db: {
     host: process.env.DB_HOST,

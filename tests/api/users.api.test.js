@@ -7,9 +7,28 @@ const token = require('../../src/security/token');
 
 describe('Users Admin API', () => {
   let admin;
+  let adminUserId;
   let adminAuthorization;
+  let seededPlayerId;
+  let seededPlayerOriginalRole;
+  let seededPlayerOriginalUpdatedAt;
 
   beforeEach(async () => {
+    admin = undefined;
+    adminUserId = null;
+    adminAuthorization = undefined;
+    seededPlayerId = null;
+    seededPlayerOriginalRole = null;
+    seededPlayerOriginalUpdatedAt = null;
+
+    const seededPlayer = await User.findOne({
+      where: { school_id: 'SCH001' },
+      attributes: ['user_id', 'role', 'updated_at'],
+    });
+    seededPlayerId = seededPlayer?.user_id ?? null;
+    seededPlayerOriginalRole = seededPlayer?.role ?? null;
+    seededPlayerOriginalUpdatedAt = seededPlayer?.updated_at ?? null;
+
     admin = await User.create({
       username: 'TESTADMIN',
       school_id: 'TESTADMIN',
@@ -18,20 +37,33 @@ describe('Users Admin API', () => {
       role: 'ADMIN',
       password_hash: 'not-used-in-these-tests',
     });
+    adminUserId = admin.user_id;
 
     adminAuthorization = `Bearer ${token.issue(admin)}`;
   });
 
-  // Restore modified test data and remove the temporary administrator.
+  // Restore the seeded player's exact role and remove only this test's admin.
   afterEach(async () => {
-    await User.update(
-      { role: 'PLAYER' },
-      { where: { school_id: 'SCH001' } }
-    );
-
-    await User.destroy({
-      where: { school_id: 'TESTADMIN' },
-    });
+    try {
+      if (seededPlayerId !== null && seededPlayerOriginalRole !== null) {
+        const seededPlayer = await User.findByPk(seededPlayerId, {
+          attributes: ['role'],
+        });
+        if (seededPlayer && seededPlayer.role !== seededPlayerOriginalRole) {
+          await User.update(
+            {
+              role: seededPlayerOriginalRole,
+              updated_at: seededPlayerOriginalUpdatedAt,
+            },
+            { where: { user_id: seededPlayerId }, silent: true }
+          );
+        }
+      }
+    } finally {
+      if (adminUserId !== undefined && adminUserId !== null) {
+        await User.destroy({ where: { user_id: adminUserId } });
+      }
+    }
   });
 
   // 1. A normal player cannot access the admin users list.

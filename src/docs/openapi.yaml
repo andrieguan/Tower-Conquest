@@ -1,0 +1,1159 @@
+openapi: 3.0.3
+info:
+  title: Bibliopolis Tower-Conquest API
+  version: 1.0.0
+  description: >-
+    The backend API for Bibliopolis Tower-Conquest. This specification documents
+    implemented routes only. Authentication uses a JWT bearer token; the Library
+    Game Hub uses a separate API key for results.
+servers:
+  - url: http://localhost:3001/api/v1
+    description: Local development server
+tags:
+  - name: System
+  - name: Authentication
+  - name: Users
+  - name: Question Bank
+  - name: Question Sets
+  - name: Gameplay
+  - name: Library Game Hub
+  - name: API Documentation
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Check API and database health
+      operationId: getHealth
+      responses:
+        '200':
+          description: API and database are healthy.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '503':
+          description: API is running but database is unavailable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+  /game-info:
+    get:
+      tags: [System]
+      summary: Get game metadata and player limits
+      operationId: getGameInfo
+      responses:
+        '200':
+          description: Current game metadata.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameInfo' }
+  /auth/register:
+    post:
+      tags: [Authentication]
+      summary: Register a player account
+      operationId: registerPlayer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+            example:
+              school_id: STUDENT-100
+              full_name: Sample Player
+              email: player@example.test
+              password: SamplePass123
+      responses:
+        '201':
+          description: Player account created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /auth/login:
+    post:
+      tags: [Authentication]
+      summary: Log in with a school ID and password
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+            example: { school_id: STUDENT-100, password: SamplePass123 }
+      responses:
+        '200':
+          description: JWT and public user profile.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /auth/me:
+    get:
+      tags: [Authentication]
+      summary: Get the authenticated user's profile
+      operationId: getCurrentUser
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Public profile for the current user.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /users:
+    get:
+      tags: [Users]
+      summary: List user accounts
+      description: Administrator only. Password hashes are never returned.
+      operationId: listUsers
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Users ordered by user ID.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [users]
+                properties:
+                  users:
+                    type: array
+                    items: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /users/{id}/role:
+    patch:
+      tags: [Users]
+      summary: Change a user's role
+      description: >-
+        Administrator only. Supported roles are PLAYER, HOST, and ADMIN. An
+        administrator cannot demote themself or remove the final administrator.
+      operationId: updateUserRole
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleUpdate' }
+            example: { role: HOST }
+      responses:
+        '200':
+          description: Role updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserRoleUpdateResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /questions:
+    get:
+      tags: [Question Bank]
+      summary: List public question-bank questions
+      description: Public preload listing; responses omit correct-answer indexes.
+      operationId: listPublicQuestions
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PublicQuestionLimit'
+        - name: q
+          in: query
+          description: Case-insensitive text search.
+          schema: { type: string }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [question_id, question_text, created_at], default: question_id }
+        - $ref: '#/components/parameters/Order'
+      responses:
+        '200':
+          description: Paged public questions.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestionList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /questions/{id}:
+    get:
+      tags: [Question Bank]
+      summary: Get a question owned by the current user
+      operationId: getOwnedQuestion
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+      responses:
+        '200':
+          description: Question details without the correct-answer index.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Question' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    patch:
+      tags: [Question Bank]
+      summary: Update an owned question
+      operationId: updateOwnedQuestion
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuestionUpdate' }
+      responses:
+        '200':
+          description: Updated question.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Question' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    delete:
+      tags: [Question Bank]
+      summary: Delete an owned question
+      operationId: deleteOwnedQuestion
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+      responses:
+        '200':
+          description: Question deleted and remaining positions compacted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /question-sets:
+    get:
+      tags: [Question Sets]
+      summary: List the current user's question sets
+      operationId: listQuestionSets
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/ListLimit'
+        - name: q
+          in: query
+          description: Case-insensitive title search.
+          schema: { type: string }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [question_set_id, title, created_at], default: question_set_id }
+        - $ref: '#/components/parameters/Order'
+      responses:
+        '200':
+          description: Paged question sets owned by the authenticated user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestionSetList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    post:
+      tags: [Question Sets]
+      summary: Create a question set
+      operationId: createQuestionSet
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuestionSetCreate' }
+            example: { title: Network Basics, description: Introductory networking questions }
+      responses:
+        '201':
+          description: Question set created for the authenticated owner.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/QuestionSet' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /question-sets/{id}:
+    get:
+      tags: [Question Sets]
+      summary: Get an owned question set
+      description: Set `include=questions` to include its ordered questions and choices.
+      operationId: getQuestionSet
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QuestionSetId'
+        - name: include
+          in: query
+          schema: { type: string, enum: [questions] }
+      responses:
+        '200':
+          description: Question set, optionally including nested questions.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/QuestionSet' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    patch:
+      tags: [Question Sets]
+      summary: Update an unused question set
+      operationId: updateQuestionSet
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QuestionSetId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuestionSetUpdate' }
+      responses:
+        '200':
+          description: Updated question set.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/QuestionSet' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    delete:
+      tags: [Question Sets]
+      summary: Delete an unused question set
+      operationId: deleteQuestionSet
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QuestionSetId'
+      responses:
+        '200':
+          description: Question set deleted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /question-sets/{id}/questions:
+    get:
+      tags: [Question Sets]
+      summary: List questions in an owned set
+      operationId: listSetQuestions
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QuestionSetId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/ListLimit'
+        - name: q
+          in: query
+          description: Case-insensitive question-text search.
+          schema: { type: string }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [question_id, question_text, position, created_at], default: position }
+        - $ref: '#/components/parameters/Order'
+      responses:
+        '200':
+          description: Paged questions without correct-answer indexes.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestionList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    post:
+      tags: [Question Sets]
+      summary: Add a question to an owned set
+      description: >-
+        Provide at least two non-empty choice strings. `correct_answer_index` is
+        zero-based and must select exactly one choice. The server assigns position.
+      operationId: createSetQuestion
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QuestionSetId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuestionCreate' }
+            example:
+              question_text: Which protocol resolves domain names?
+              choices: [DNS, DHCP, HTTP]
+              correct_answer_index: 0
+      responses:
+        '201':
+          description: Question created with server-assigned ordering.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Question' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /question-sets/{id}/cover:
+    put:
+      tags: [Question Sets]
+      summary: Upload an owned question-set cover
+      description: One PNG or JPEG image, at most 1 MiB, in multipart field `cover`.
+      operationId: uploadQuestionSetCover
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QuestionSetId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [cover]
+              properties:
+                cover:
+                  type: string
+                  format: binary
+                  description: PNG or JPEG image, no larger than 1 MiB.
+      responses:
+        '200':
+          description: Cover stored; response path is served publicly under /uploads/covers.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [question_set_id, cover_image_path]
+                    properties:
+                      question_set_id: { type: integer }
+                      cover_image_path: { type: string, example: /uploads/covers/example.png }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413':
+          description: Upload exceeds the 1 MiB limit.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /sessions:
+    post:
+      tags: [Gameplay]
+      summary: Create a game session from an owned question set
+      description: HOST role required; the question set must contain at least one question.
+      operationId: createSession
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SessionCreate' }
+            example: { game_name: Networking Round, question_set_id: 12 }
+      responses:
+        '201':
+          description: Waiting session created with a six-digit join code.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /sessions/{code}:
+    get:
+      tags: [Gameplay]
+      summary: Get session state and seated players
+      description: Only the session host or a seated player may read session state and player details. Admin role does not grant automatic access. Other authenticated users receive HTTP 403 with error code NOT_SESSION_MEMBER.
+      operationId: getSession
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SessionCode'
+      responses:
+        '200':
+          description: Session state and players.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/SessionDetails' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: Authenticated user is neither the session host nor a seated player. Admin role does not grant automatic access.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+              example:
+                error:
+                  code: NOT_SESSION_MEMBER
+                  message: Join the session before using this game endpoint.
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    patch:
+      tags: [Gameplay]
+      summary: Start, advance, or close a session
+      description: HOST role required. Advance only by the next position; status transitions are WAITING to RUNNING to CLOSED.
+      operationId: updateSession
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SessionCode'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SessionUpdate' }
+            examples:
+              start: { value: { status: RUNNING } }
+              advance: { value: { current_position: 2 } }
+              close: { value: { status: CLOSED } }
+      responses:
+        '200':
+          description: Updated session state.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /sessions/{code}/players:
+    post:
+      tags: [Gameplay]
+      summary: Join or rejoin a waiting session
+      description: A session holds at most 30 seated players; the host is not counted. A 31st new player receives HTTP 409 SESSION_FULL. An existing seated player may rejoin without taking another seat.
+      operationId: joinSession
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SessionCode'
+      responses:
+        '201':
+          description: Player seated for the first time.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Player' }
+        '200':
+          description: Existing seat returned when the player rejoins.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Player' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Session is not joinable or has reached the 30-player seated capacity (SESSION_FULL).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+              examples:
+                sessionFull:
+                  value:
+                    error:
+                      code: SESSION_FULL
+                      message: This session has reached its 30-player limit.
+                sessionNotJoinable:
+                  value:
+                    error:
+                      code: SESSION_NOT_JOINABLE
+                      message: Players can only join a waiting game.
+        '500': { $ref: '#/components/responses/ServerError' }
+  /sessions/{code}/question:
+    get:
+      tags: [Gameplay]
+      summary: Get the current question without its answer key
+      operationId: getCurrentQuestion
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SessionCode'
+      responses:
+        '200':
+          description: Current position, total question count, question, and safe choice text.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CurrentQuestion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /sessions/{code}/answers:
+    post:
+      tags: [Gameplay]
+      summary: Submit one answer for the current question
+      description: >-
+        Send only question_id and choice_id. The server records elapsed time and
+        awards points; each player may answer each question once. Correct answers
+        score 1,000 × (1 − elapsed_ms / 40,000), rounded to an integer; wrong or
+        answers later than 20 seconds receive zero.
+      operationId: submitAnswer
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SessionCode'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AnswerRequest' }
+            example: { question_id: 34, choice_id: 91 }
+      responses:
+        '201':
+          description: Answer recorded and server-side score updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/AnswerResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /sessions/{code}/leaderboard:
+    get:
+      tags: [Gameplay]
+      summary: Get session leaderboard and completion ranks
+      description: Only the session host or a seated player may read scores and completion state. Admin role does not grant automatic access. Other authenticated users receive HTTP 403 with error code NOT_SESSION_MEMBER.
+      operationId: getLeaderboard
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SessionCode'
+        - name: limit
+          in: query
+          description: Number of leaderboard rows, from 1 through 50.
+          schema: { type: integer, minimum: 1, maximum: 50, default: 10 }
+      responses:
+        '200':
+          description: Scores, completion flags, and competition ranks.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaderboardResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: Authenticated user is neither the session host nor a seated player. Admin role does not grant automatic access.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+              example:
+                error:
+                  code: NOT_SESSION_MEMBER
+                  message: Join the session before using this game endpoint.
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /results:
+    get:
+      tags: [Library Game Hub]
+      summary: List results from closed games
+      operationId: getHubResults
+      security:
+        - hubKey: []
+      parameters:
+        - name: since
+          in: query
+          description: Include games ended after this date-time.
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Hub contract payload for finished games.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HubResults' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: Missing or invalid Hub API key.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /docs/:
+    get:
+      tags: [API Documentation]
+      summary: Open interactive Swagger UI
+      operationId: getSwaggerUi
+      responses:
+        '200': { description: Swagger UI HTML page. }
+  /docs/openapi.yaml:
+    get:
+      tags: [API Documentation]
+      summary: Download the raw OpenAPI document
+      operationId: getOpenApiDocument
+      responses:
+        '200':
+          description: OpenAPI 3 YAML document.
+          content:
+            application/yaml:
+              schema: { type: string }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT returned by POST /auth/login.
+    hubKey:
+      type: apiKey
+      in: header
+      name: X-Hub-Key
+      description: Private Hub key configured by the API operator.
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    ListLimit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+    PublicQuestionLimit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+    Order:
+      name: order
+      in: query
+      schema: { type: string, enum: [ASC, DESC], default: ASC }
+    UserId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    QuestionId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    QuestionSetId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    SessionCode:
+      name: code
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[0-9]{6}$', minLength: 6, maxLength: 6 }
+  responses:
+    BadRequest:
+      description: Invalid request or validation failure.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Unauthorized:
+      description: Authentication is missing or invalid.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Forbidden:
+      description: Authenticated user lacks permission or ownership.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    NotFound:
+      description: Requested resource does not exist.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Conflict:
+      description: Request conflicts with current session or resource state.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    ServerError:
+      description: Unexpected internal server error.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, example: INVALID_PAGE }
+            message: { type: string, example: Page must be a positive integer. }
+            details:
+              type: array
+              items: { type: object, additionalProperties: true }
+    MessageResponse:
+      type: object
+      properties:
+        message: { type: string }
+    Health:
+      type: object
+      required: [status, service, version, database, uptime_seconds, timestamp]
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        service: { type: string }
+        version: { type: string }
+        database: { type: string, enum: [up, down] }
+        uptime_seconds: { type: integer }
+        timestamp: { type: string, format: date-time }
+    GameInfo:
+      type: object
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        team: { type: string }
+        developer: { type: string }
+        description: { type: string }
+        min_players: { type: integer }
+        max_players: { type: integer }
+        version: { type: string }
+    User:
+      type: object
+      properties:
+        user_id: { type: integer }
+        username: { type: string }
+        school_id: { type: string, nullable: true }
+        full_name: { type: string, nullable: true }
+        email: { type: string, nullable: true }
+        role: { type: string, enum: [PLAYER, HOST, ADMIN], nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    RegisterRequest:
+      type: object
+      required: [school_id, full_name, email, password]
+      properties:
+        school_id: { type: string, minLength: 3, maxLength: 20, pattern: '^[A-Za-z0-9-]+$' }
+        full_name: { type: string, minLength: 1, maxLength: 100 }
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8, maxLength: 72, pattern: '^(?=.*[A-Za-z])(?=.*\d).+$' }
+    LoginRequest:
+      type: object
+      required: [school_id, password]
+      properties:
+        school_id: { type: string, minLength: 1 }
+        password: { type: string, minLength: 1 }
+    LoginResponse:
+      type: object
+      properties:
+        token: { type: string }
+        token_type: { type: string, example: Bearer }
+        expires_in: { type: string, example: 1h }
+        user: { $ref: '#/components/schemas/User' }
+    RoleUpdate:
+      type: object
+      required: [role]
+      properties:
+        role: { type: string, enum: [PLAYER, HOST, ADMIN] }
+    UserRoleUpdateResponse:
+      type: object
+      properties:
+        message: { type: string }
+        user: { $ref: '#/components/schemas/User' }
+    ListMeta:
+      type: object
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+        pages: { type: integer }
+    QuestionChoice:
+      type: object
+      properties:
+        choice_id: { type: integer }
+        choice_text: { type: string }
+        position: { type: integer, minimum: 1 }
+    Question:
+      type: object
+      properties:
+        question_id: { type: integer }
+        question_set_id: { type: integer, nullable: true }
+        position: { type: integer, nullable: true }
+        question_text: { type: string }
+        choices:
+          type: array
+          items: { type: string }
+          description: Legacy Question Bank field; nested set responses may also contain answerChoices.
+        answerChoices:
+          type: array
+          items: { $ref: '#/components/schemas/QuestionChoice' }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    QuestionCreate:
+      type: object
+      required: [question_text, choices, correct_answer_index]
+      properties:
+        question_text: { type: string, minLength: 1 }
+        choices:
+          type: array
+          minItems: 2
+          items: { type: string, minLength: 1 }
+        correct_answer_index: { type: integer, minimum: 0 }
+      additionalProperties: true
+    QuestionUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        question_text: { type: string, minLength: 1 }
+        choices:
+          type: array
+          minItems: 2
+          items: { type: string, minLength: 1 }
+        correct_answer_index: { type: integer, minimum: 0 }
+      description: choices and correct_answer_index must be supplied together.
+    QuestionList:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Question' }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    QuestionSet:
+      type: object
+      properties:
+        question_set_id: { type: integer }
+        owner_id: { type: integer }
+        title: { type: string, maxLength: 160 }
+        description: { type: string, nullable: true }
+        cover_image_path: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        questions:
+          type: array
+          items: { $ref: '#/components/schemas/Question' }
+    QuestionSetCreate:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 160 }
+        description: { type: string, nullable: true }
+    QuestionSetUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        title: { type: string, minLength: 1, maxLength: 160 }
+        description: { type: string, nullable: true }
+    QuestionSetList:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/QuestionSet' }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    SessionCreate:
+      type: object
+      required: [game_name, question_set_id]
+      properties:
+        game_name: { type: string, minLength: 1, maxLength: 255 }
+        question_set_id: { type: integer, minimum: 1 }
+    SessionUpdate:
+      oneOf:
+        - type: object
+          required: [status]
+          properties:
+            status: { type: string, enum: [RUNNING, CLOSED] }
+        - type: object
+          required: [current_position]
+          properties:
+            current_position: { type: integer, minimum: 1 }
+      description: Send exactly one of status or current_position.
+    Player:
+      type: object
+      properties:
+        player_id: { type: integer }
+        user_id: { type: integer }
+        nickname: { type: string }
+        score: { type: integer }
+        completed: { type: boolean }
+    Session:
+      type: object
+      properties:
+        game_id: { type: integer }
+        session_code: { type: string, pattern: '^[0-9]{6}$' }
+        game_name: { type: string }
+        status: { type: string, enum: [WAITING, RUNNING, CLOSED] }
+        host_id: { type: integer }
+        question_set_id: { type: integer }
+        current_position: { type: integer }
+        question_started_at: { type: string, format: date-time, nullable: true }
+        started_at: { type: string, format: date-time, nullable: true }
+        ended_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    SessionDetails:
+      type: object
+      properties:
+        game_id: { type: integer }
+        session_code: { type: string, pattern: '^[0-9]{6}$' }
+        game_name: { type: string }
+        status: { type: string, enum: [WAITING, RUNNING, CLOSED] }
+        host_id: { type: integer }
+        question_set_id: { type: integer }
+        current_position: { type: integer }
+        started_at: { type: string, format: date-time, nullable: true }
+        ended_at: { type: string, format: date-time, nullable: true }
+        players:
+          type: array
+          items: { $ref: '#/components/schemas/Player' }
+    CurrentQuestion:
+      type: object
+      properties:
+        session_code: { type: string }
+        current_position: { type: integer }
+        total_questions: { type: integer }
+        question:
+          type: object
+          properties:
+            question_id: { type: integer }
+            question_text: { type: string }
+            choices:
+              type: array
+              items: { $ref: '#/components/schemas/QuestionChoice' }
+          description: No is_correct flag or answer index is returned.
+    AnswerRequest:
+      type: object
+      required: [question_id, choice_id]
+      properties:
+        question_id: { type: integer, minimum: 1 }
+        choice_id: { type: integer, minimum: 1 }
+      additionalProperties: false
+    AnswerResult:
+      type: object
+      properties:
+        question_id: { type: integer }
+        elapsed_ms: { type: integer }
+        points_awarded: { type: integer }
+        score: { type: integer }
+    LeaderboardPlayer:
+      type: object
+      properties:
+        school_id: { type: string }
+        nickname: { type: string }
+        score: { type: integer }
+        completed: { type: boolean }
+        rank: { type: integer, nullable: true }
+    LeaderboardResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            session_code: { type: string }
+            status: { type: string }
+            total_questions: { type: integer }
+            players:
+              type: array
+              items: { $ref: '#/components/schemas/LeaderboardPlayer' }
+    HubResults:
+      type: object
+      properties:
+        game: { type: string }
+        developer: { type: string }
+        generated_at: { type: string, format: date-time }
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              session_code: { type: string }
+              started_at: { type: string, format: date-time, nullable: true }
+              ended_at: { type: string, format: date-time }
+              players:
+                type: array
+                items: { $ref: '#/components/schemas/LeaderboardPlayer' }
+              podium:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    rank: { type: integer }
+                    school_id: { type: string }
+                    nickname: { type: string }
+                    score: { type: integer }
