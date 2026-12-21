@@ -1,13 +1,7 @@
-
 'use strict';
 
 // Loads .env once.
 require('dotenv').config({ quiet: true });
-
-// CI has no .env file, so use a throwaway secret there (never in production).
-if (process.env.CI === 'true' && nodeEnv !== 'production' && !process.env.JWT_SECRET) {
-  process.env.JWT_SECRET = require('node:crypto').randomBytes(32).toString('hex');
-}
 
 const nodeEnv = process.env.NODE_ENV || 'development';
 
@@ -17,6 +11,11 @@ const databaseUrl =
 
 if (nodeEnv === 'production' && !databaseUrl) {
   throw new Error('Missing required environment variable: DATABASE_URL for production.');
+}
+
+// CI has no .env file, so use a throwaway secret there (never in production).
+if (process.env.CI === 'true' && nodeEnv !== 'production' && !process.env.JWT_SECRET) {
+  process.env.JWT_SECRET = require('node:crypto').randomBytes(32).toString('hex');
 }
 
 const REQUIRED = ['HUB_API_KEY', 'JWT_SECRET'];
